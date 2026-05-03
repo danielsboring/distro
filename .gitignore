@@ -1,8 +1,7 @@
 # All generated content lives under build/.
 /build/
 
-# AI stuff
-CLAUDE.md
+# AI stuff (CLAUDE.md is the developer reference and IS tracked).
 AGENTS.md
 .claude/
 
