@@ -1,0 +1,5 @@
+NAME=curl
+VERSION=8.20.0
+DESCRIPTION="Command-line HTTP/HTTPS/FTP client and library"
+BUILD_DEPS="zlib mbedtls"
+RUNTIME_DEPS="zlib mbedtls ca-certificates"

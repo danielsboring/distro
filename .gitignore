@@ -1,0 +1,13 @@
+# All generated content lives under build/.
+/build/
+
+# AI stuff
+CLAUDE.md
+AGENTS.md
+.claude/
+
+# Editor / OS noise
+*.swp
+*.swo
+*~
+.DS_Store

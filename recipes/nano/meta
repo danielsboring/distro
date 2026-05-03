@@ -1,0 +1,5 @@
+NAME=nano
+VERSION=8.7.1
+DESCRIPTION="Friendly terminal text editor"
+BUILD_DEPS="ncurses"
+RUNTIME_DEPS="ncurses"

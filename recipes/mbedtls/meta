@@ -1,0 +1,5 @@
+NAME=mbedtls
+VERSION=3.6.3.1
+DESCRIPTION="TLS / crypto library (HTTPS for curl and lynx)"
+BUILD_DEPS=""
+RUNTIME_DEPS=""

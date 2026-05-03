@@ -1,0 +1,5 @@
+NAME=mandoc
+VERSION=1.14.6
+DESCRIPTION="Renderer for man, mdoc, and roff manual pages"
+BUILD_DEPS="zlib"
+RUNTIME_DEPS="zlib"

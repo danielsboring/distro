@@ -1,0 +1,5 @@
+NAME=ca-certificates
+VERSION=2026-04-29
+DESCRIPTION="Mozilla CA root bundle for TLS verification"
+BUILD_DEPS=""
+RUNTIME_DEPS=""

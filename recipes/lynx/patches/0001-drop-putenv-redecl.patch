@@ -1,0 +1,20 @@
+Drop the in-tree `extern int putenv(const char *)` declaration.
+
+Lynx 2.9.2 declares putenv with a const-char pointer, but POSIX (and musl)
+declares it as `int putenv(char *)`. The redeclaration triggers a
+"conflicting types" error when stdlib.h has already been included by the
+time LYUtils.h is processed.
+
+Removing the redeclaration is harmless; <stdlib.h> provides the right
+prototype on every platform we target.
+
+--- a/src/LYUtils.h
++++ b/src/LYUtils.h
+@@ -304,7 +304,6 @@
+ #endif				/* VMS */
+
+ #if !defined(HAVE_PUTENV)
+-    extern int putenv(const char *string);
+ #endif				/* HAVE_PUTENV */
+
+ #if defined(MULTI_USER_UNIX)

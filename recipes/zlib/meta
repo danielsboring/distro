@@ -1,0 +1,5 @@
+NAME=zlib
+VERSION=1.3.2
+DESCRIPTION="DEFLATE / gzip compression library"
+BUILD_DEPS=""
+RUNTIME_DEPS=""

@@ -1,0 +1,5 @@
+NAME=lynx
+VERSION=2.9.2
+DESCRIPTION="Text-mode web browser"
+BUILD_DEPS="ncurses"
+RUNTIME_DEPS="ncurses"

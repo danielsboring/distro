@@ -1,0 +1,5 @@
+NAME=mksh
+VERSION=R59c
+DESCRIPTION="MirBSD Korn Shell; default interactive login shell with line editing"
+BUILD_DEPS=""
+RUNTIME_DEPS=""

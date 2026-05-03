@@ -1,0 +1,5 @@
+NAME=ncurses
+VERSION=6.6
+DESCRIPTION="Terminal handling library and termcap/terminfo database"
+BUILD_DEPS=""
+RUNTIME_DEPS=""

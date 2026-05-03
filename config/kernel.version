@@ -1,0 +1,6 @@
+# Kernel pinned to a kernel.org stable tarball. Bump via:
+#   ./dbos bump kernel <version>
+# The download URL is derived from KERNEL_VER inside stage-kernel.sh, so a
+# version bump can never desync the URL path.
+KERNEL_VER=7.0.3
+KERNEL_SHA256=0bedadbf5788693ddebbcc913c893f1a97349af79ddde7144c2a80b401959f1c

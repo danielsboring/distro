@@ -1,0 +1,4 @@
+# DBOS release identity. Source-able by any POSIX shell.
+# Bumped by hand at release time.
+DBOS_VERSION=0.1.0-alpha
+DBOS_RELEASE_DATE=2026-05-03

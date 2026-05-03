@@ -1,0 +1,9 @@
+
+  Welcome to Daniel's Boring OS — v@VERSION@ (released @RELEASE_DATE@)
+
+  Quick reference:
+    dbos-pkg list           list installed packages with versions
+    dbos-pkg owns <path>    show which package owns a file
+    /etc/network            edit to switch DHCP / static IP
+    man <name>              browse man pages (mandoc)
+

@@ -1,0 +1,5 @@
+NAME=htop
+VERSION=3.5.1
+DESCRIPTION="Interactive process viewer"
+BUILD_DEPS="ncurses"
+RUNTIME_DEPS="ncurses"

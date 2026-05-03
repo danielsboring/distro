@@ -1,0 +1,5 @@
+NAME=dropbear
+VERSION=2026.90
+DESCRIPTION="Small SSH server and client"
+BUILD_DEPS=""
+RUNTIME_DEPS=""

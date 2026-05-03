@@ -1,0 +1,431 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# DBOS — Daniel's Boring OS
+# Copyright (C) 2026 Daniel Hejduk <danielhejduk@disroot.org>
+# Top-level build driver. POSIX sh, no Make.
+#
+# Usage:
+#   ./dbos build <profile> [stage]            # full build, or one stage
+#   ./dbos clean [profile]                    # rm -rf build/[profile]
+#   ./dbos shell <profile>                    # env shell with toolchain on PATH
+#   ./dbos menuconfig <profile> kernel|toybox # TUI editor; writes back to fragment
+#   ./dbos bump kernel <version>              # bump kernel.org tarball pin
+#   ./dbos bump recipe <name> <version>       # bump a userland recipe pin
+#   ./dbos bump mcm <git-sha|HEAD>            # bump musl-cross-make revision
+#   ./dbos doctor                             # check host has required tools
+#   ./dbos test <profile>                     # headless boot smoke test under QEMU
+#   ./dbos list                               # show profiles and stages
+#
+# Stages run in order: toolchain kernel userland rootfs image
+# Each is idempotent. Stamps in build/<profile>/.stamps/ store the sha256 of
+# every input file the stage cares about, so editing a kernel fragment or
+# bumping a recipe automatically invalidates the right stages on the next
+# build. Force a rebuild with: ./dbos clean <profile>.
+# Per-stage logs land in build/<profile>/logs/<stage>.log.
+
+set -eu
+
+DBOS_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+export DBOS_ROOT
+
+# shellcheck disable=SC1091
+. "$DBOS_ROOT/config/version"
+export DBOS_VERSION DBOS_RELEASE_DATE
+
+. "$DBOS_ROOT/scripts/lib.sh"
+
+STAGES="toolchain kernel userland rootfs image"
+
+usage() {
+    sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'
+    exit "${1:-0}"
+}
+
+cmd_list() {
+    printf 'profiles:\n'
+    for p in "$DBOS_ROOT"/profiles/*/; do
+        [ -d "$p" ] || continue
+        name=$(basename "$p")
+        # Profiles starting with "_" are inheritance parents, not buildable.
+        case "$name" in _*) continue;; esac
+        printf '  %s\n' "$name"
+    done
+    printf 'stages:\n'
+    for s in $STAGES; do printf '  %s\n' "$s"; done
+}
+
+cmd_clean() {
+    if [ $# -eq 0 ]; then
+        log "removing entire build/ tree"
+        rm -rf "$DBOS_ROOT/build"
+    else
+        log "removing build/$1"
+        rm -rf "$DBOS_ROOT/build/$1"
+    fi
+}
+
+cmd_build() {
+    [ $# -ge 1 ] || die "build: missing profile (try: ./dbos list)"
+    profile=$1; shift
+    load_profile "$profile"
+
+    if [ $# -ge 1 ]; then
+        run_stage "$profile" "$1"
+    else
+        for s in $STAGES; do run_stage "$profile" "$s"; done
+    fi
+}
+
+cmd_shell() {
+    [ $# -ge 1 ] || die "shell: missing profile"
+    profile=$1
+    load_profile "$profile"
+    PATH="$DBOS_PROFILE_BUILD/toolchain/bin:$PATH"
+    export PATH
+    log "entering shell with $TARGET toolchain on PATH"
+    exec "${SHELL:-/bin/sh}"
+}
+
+cmd_test() {
+    [ $# -ge 1 ] || die "test: missing profile (try: ./dbos list)"
+    profile=$1
+    load_profile "$profile"
+    "$DBOS_ROOT/scripts/test-boot.sh"
+}
+
+cmd_doctor() {
+    # Walk a list of (binary, group) pairs. Group "build" tools are required
+    # for toolchain/kernel/userland stages; "image" for ISO/disk packing;
+    # "test" for the boot harness. Missing items in build are fatal; missing
+    # items in image/test produce warnings (you can still produce a sysroot).
+    fail=0; warn=0
+    miss_build= miss_image= miss_test=
+    for tool in gcc make flex bison bc cpio xz gzip git curl sha256sum patch tar awk sed; do
+        command -v "$tool" >/dev/null 2>&1 || miss_build="$miss_build $tool"
+    done
+    for tool in xorriso mksquashfs sfdisk mkfs.ext4 extlinux; do
+        command -v "$tool" >/dev/null 2>&1 || miss_image="$miss_image $tool"
+    done
+    for tool in qemu-system-i386; do
+        command -v "$tool" >/dev/null 2>&1 || miss_test="$miss_test $tool"
+    done
+
+    if [ -z "$miss_build" ]; then
+        printf '  [build]  ok\n'
+    else
+        printf '  [build]  MISSING:%s\n' "$miss_build"
+        fail=1
+    fi
+    if [ -z "$miss_image" ]; then
+        printf '  [image]  ok\n'
+    else
+        printf '  [image]  MISSING (cannot pack ISO/.img):%s\n' "$miss_image"
+        warn=1
+    fi
+    if [ -z "$miss_test" ]; then
+        printf '  [test]   ok\n'
+    else
+        printf '  [test]   MISSING (./dbos test unavailable):%s\n' "$miss_test"
+        warn=1
+    fi
+
+    [ "$fail" = 0 ] || die "fix the above before running ./dbos build"
+    [ "$warn" = 0 ] || log "warnings present; some commands will fail until installed"
+}
+
+cmd_bump() {
+    [ $# -ge 1 ] || die "bump: usage: ./dbos bump kernel|recipe|mcm ..."
+    target=$1; shift
+    case "$target" in
+        kernel) bump_kernel "$@" ;;
+        recipe) bump_recipe "$@" ;;
+        mcm)    bump_mcm    "$@" ;;
+        *) die "bump: unknown target '$target' (kernel|recipe|mcm)" ;;
+    esac
+}
+
+# Compute sha256 of a file, print hash only.
+_sha256() { sha256sum "$1" | awk '{print $1}'; }
+
+bump_kernel() {
+    [ $# -eq 1 ] || die "bump kernel: usage: ./dbos bump kernel <version>"
+    new=$1
+    series="v${new%%.*}.x"
+    url="https://cdn.kernel.org/pub/linux/kernel/${series}/linux-${new}.tar.xz"
+    mkdir -p "$DBOS_CACHE"
+    tmp="$DBOS_CACHE/linux-${new}.tar.xz"
+    log "fetching $url"
+    curl -fL --progress-bar -o "$tmp" "$url" || die "download failed"
+    sha=$(_sha256 "$tmp")
+    log "sha256: $sha"
+    sed -i \
+        -e "s|^KERNEL_VER=.*|KERNEL_VER=${new}|" \
+        -e "s|^KERNEL_SHA256=.*|KERNEL_SHA256=${sha}|" \
+        "$DBOS_ROOT/config/kernel.version"
+    log "kernel pinned to $new — input-checksum stamps will rebuild on next ./dbos build"
+}
+
+bump_recipe() {
+    [ $# -eq 2 ] || die "bump recipe: usage: ./dbos bump recipe <name> <version>"
+    name=$1; newver=$2
+    file="$DBOS_ROOT/recipes/$name/build.sh"
+    [ -f "$file" ] || die "no recipe: $name (looked for $file)"
+
+    # Find the version-variable prefix (e.g. TOYBOX from TOYBOX_VER=...).
+    prefix=$(sed -n 's/^\([A-Z_][A-Z_]*\)_VER=.*/\1/p' "$file" | head -n1)
+    [ -n "$prefix" ] || die "no <PREFIX>_VER line in $file"
+
+    oldver=$(sed -n "s/^${prefix}_VER=//p" "$file" | head -n1)
+
+    # Re-derive URL with the new version: source ONLY the version + URL lines
+    # (sourcing the whole recipe would call fetch/extract/configure).
+    eval "${prefix}_VER=\"\$newver\""
+    eval "$(sed -n '/^URL=/p' "$file")"
+    [ -n "${URL:-}" ] || die "no URL= line in $file"
+
+    mkdir -p "$DBOS_CACHE"
+    tmp="$DBOS_CACHE/$(basename "$URL")"
+    log "fetching $URL"
+    curl -fL --progress-bar -o "$tmp" "$URL" || die "download failed"
+    sha=$(_sha256 "$tmp")
+    log "sha256: $sha"
+
+    sed -i \
+        -e "s|^${prefix}_VER=.*|${prefix}_VER=${newver}|" \
+        -e "s|^${prefix}_SHA256=.*|${prefix}_SHA256=${sha}|" \
+        "$file"
+    log "recipe '$name' pinned ${oldver:-?} -> ${newver} — rerun: ./dbos build <profile>"
+}
+
+bump_mcm() {
+    [ $# -eq 1 ] || die "bump mcm: usage: ./dbos bump mcm <git-sha|HEAD>"
+    rev=$1
+    if [ "$rev" = "HEAD" ]; then
+        rev=$(git ls-remote https://github.com/richfelker/musl-cross-make.git HEAD \
+              | awk '{print $1}')
+        [ -n "$rev" ] || die "could not resolve HEAD on remote"
+        log "resolved HEAD -> $rev"
+    fi
+    sed -i "s|^MUSL_CROSS_MAKE_REV=.*|MUSL_CROSS_MAKE_REV=${rev}|" \
+        "$DBOS_ROOT/config/toolchain.versions"
+    log "MCM rev pinned to $rev — full rebuild on next ./dbos build (input-checksum)"
+    log "remember: pinned versions in config/toolchain.versions must match what"
+    log "this MCM rev's hashes/ dir vouches for. Inspect after first build:"
+    log "  ls build/<profile>/musl-cross-make/hashes/"
+}
+
+cmd_menuconfig() {
+    [ $# -ge 2 ] || die "menuconfig: usage: ./dbos menuconfig <profile> kernel|toybox"
+    profile=$1; what=$2
+    load_profile "$profile"
+    case "$what" in
+        kernel)   menuconfig_kernel ;;
+        toybox)   menuconfig_toybox ;;
+        *) die "menuconfig: unknown target '$what' (kernel|toybox)" ;;
+    esac
+}
+
+menuconfig_kernel() {
+    KSRC="$DBOS_PROFILE_BUILD/kernel/src"
+    KBUILD="$DBOS_PROFILE_BUILD/kernel/build"
+    [ -f "$KBUILD/.config" ] || die "kernel not configured yet — run: ./dbos build $DBOS_PROFILE kernel"
+
+    # Kbuild's Kconfig.include verifies that ${CROSS_COMPILE}gcc is on PATH;
+    # add the toolchain so the check passes.
+    PATH="$DBOS_PROFILE_BUILD/toolchain/bin:$PATH"
+    export PATH
+
+    cp "$KBUILD/.config" "$KBUILD/.config.dbos.before"
+    make -C "$KSRC" O="$KBUILD" ARCH="$ARCH" CROSS_COMPILE="${TARGET}-" menuconfig
+    if cmp -s "$KBUILD/.config" "$KBUILD/.config.dbos.before"; then
+        log "no changes; profile fragment untouched"
+        rm -f "$KBUILD/.config.dbos.before"
+        return 0
+    fi
+
+    # Re-derive the profile fragment as the diff between the kernel's current
+    # .config and a clean (allnoconfig + base.config) merge — i.e., everything
+    # the user added on top of base.
+    BASELINE="$KBUILD/.config.dbos.baseline"
+    cp "$KBUILD/.config" "$KBUILD/.config.dbos.user"
+    make -C "$KSRC" O="$KBUILD" ARCH="$ARCH" allnoconfig >/dev/null
+    "$KSRC/scripts/kconfig/merge_config.sh" -m -O "$KBUILD" \
+        "$KBUILD/.config" "$DBOS_ROOT/kernel/base.config" >/dev/null
+    make -C "$KSRC" O="$KBUILD" ARCH="$ARCH" olddefconfig >/dev/null
+    cp "$KBUILD/.config" "$BASELINE"
+    cp "$KBUILD/.config.dbos.user" "$KBUILD/.config"
+
+    frag="$DBOS_PROFILE_DIR/kernel.config"
+    "$KSRC/scripts/diffconfig" "$BASELINE" "$KBUILD/.config" \
+        | sed -n 's/^+\([^ ]*\) \(.*\)$/CONFIG_\1=\2/p; s/^-\([^ ]*\).*$/# CONFIG_\1 is not set/p' \
+        > "$frag.new"
+    mv "$frag.new" "$frag"
+    rm -f "$KBUILD/.config.dbos.before" "$KBUILD/.config.dbos.user" "$BASELINE"
+
+    log "wrote $(wc -l <"$frag") lines to $frag"
+    log "stale stamps removed; rerun: ./dbos build $DBOS_PROFILE kernel"
+    rm -f "$DBOS_PROFILE_BUILD/.stamps/kernel" \
+          "$DBOS_PROFILE_BUILD/.stamps/rootfs" \
+          "$DBOS_PROFILE_BUILD/.stamps/image"
+}
+
+menuconfig_toybox() {
+    TBSRC="$DBOS_PROFILE_BUILD/recipes/toybox/src"
+    [ -f "$TBSRC/.config" ] || die "toybox not built yet — run: ./dbos build $DBOS_PROFILE userland"
+
+    PATH="$DBOS_PROFILE_BUILD/toolchain/bin:$PATH"
+    export PATH
+
+    cp "$TBSRC/.config" "$TBSRC/.config.dbos.before"
+    ( cd "$TBSRC" && make CROSS_COMPILE="${TARGET}-" menuconfig )
+    if cmp -s "$TBSRC/.config" "$TBSRC/.config.dbos.before"; then
+        log "no changes; recipe override untouched"
+        rm -f "$TBSRC/.config.dbos.before"
+        return 0
+    fi
+
+    # Toybox doesn't ship diffconfig; derive a fragment by diffing against
+    # a fresh defconfig and keeping only the lines that changed.
+    cp "$TBSRC/.config" "$TBSRC/.config.dbos.user"
+    ( cd "$TBSRC" && make CROSS_COMPILE="${TARGET}-" defconfig >/dev/null )
+    BASELINE="$TBSRC/.config.dbos.baseline"
+    cp "$TBSRC/.config" "$BASELINE"
+    cp "$TBSRC/.config.dbos.user" "$TBSRC/.config"
+
+    frag="$DBOS_ROOT/recipes/toybox/toybox.config"
+    {
+        echo "# Toybox config overrides (delta vs upstream defconfig)."
+        echo "# Regenerated by: ./dbos menuconfig $DBOS_PROFILE toybox"
+        diff "$BASELINE" "$TBSRC/.config" \
+            | sed -n 's/^> //p' \
+            | grep -E '^(CONFIG_|# CONFIG_)' || true
+    } > "$frag.new"
+    mv "$frag.new" "$frag"
+    rm -f "$TBSRC/.config.dbos.before" "$TBSRC/.config.dbos.user" "$BASELINE"
+
+    log "wrote $(grep -cE '^(CONFIG_|# CONFIG_)' "$frag") override lines to $frag"
+    log "stale stamps removed; rerun: ./dbos build $DBOS_PROFILE userland"
+    rm -rf "$DBOS_PROFILE_BUILD/recipes/toybox"
+    rm -f  "$DBOS_PROFILE_BUILD/.stamps/userland" \
+           "$DBOS_PROFILE_BUILD/.stamps/rootfs" \
+           "$DBOS_PROFILE_BUILD/.stamps/image"
+}
+
+# Emits absolute paths of files/dirs whose content this stage depends on.
+# When the hash changes, the stage reruns. Each stage also includes the
+# previous stage's stamp file, so transitive invalidation works (e.g. a
+# toolchain bump invalidates kernel/userland/rootfs/image automatically).
+# Missing paths are silently ignored, so optional inputs (rootfs-overlay,
+# the not-yet-created prev stamp on first build) are fine to list.
+stage_inputs() {
+    case "$1" in
+        toolchain)
+            printf '%s\n' "$DBOS_ROOT/config/toolchain.versions"
+            profile_files profile.sh
+            ;;
+        kernel)
+            printf '%s\n' \
+                "$DBOS_ROOT/config/kernel.version" \
+                "$DBOS_ROOT/kernel/base.config"
+            profile_files profile.sh
+            profile_files kernel.config
+            ;;
+        userland)
+            printf '%s\n' "$DBOS_ROOT/recipes"
+            profile_files profile.sh
+            ;;
+        rootfs)
+            printf '%s\n' "$DBOS_ROOT/config/version"
+            profile_files profile.sh
+            profile_files rootfs-overlay
+            ;;
+        image)
+            printf '%s\n' \
+                "$DBOS_ROOT/config/version" \
+                "$DBOS_ROOT/scripts/mkinitramfs.sh" \
+                "$DBOS_ROOT/scripts/mkiso.sh" \
+                "$DBOS_ROOT/scripts/mkimg.sh"
+            ;;
+    esac
+    # The stage's own script — if it changes, rerun.
+    printf '%s\n' "$DBOS_ROOT/scripts/stage-$1.sh"
+    # Predecessor stamp — propagates invalidation forward.
+    prev=
+    for s in $STAGES; do
+        [ "$s" = "$1" ] && break
+        prev=$s
+    done
+    [ -n "$prev" ] && printf '%s\n' "$DBOS_PROFILE_BUILD/.stamps/$prev"
+}
+
+# Clean up a stage's working state when its stamp goes stale. Critical for
+# stages whose input "extract" steps are no-ops if the source dir already
+# exists — without this, a version bump wouldn't pick up the new tarball.
+# Stages that already nuke their own state (rootfs, image) are no-ops here.
+stage_clean() {
+    case "$1" in
+        toolchain)
+            rm -rf "$DBOS_PROFILE_BUILD/toolchain" \
+                   "$DBOS_PROFILE_BUILD/musl-cross-make"
+            ;;
+        kernel)
+            rm -rf "$DBOS_PROFILE_BUILD/kernel"
+            ;;
+        userland)
+            # Keep sysroot/ — it contains kernel modules from the kernel
+            # stage. Recipe install steps overwrite their own files.
+            rm -rf "$DBOS_PROFILE_BUILD/recipes"
+            ;;
+    esac
+}
+
+run_stage() {
+    profile=$1; stage=$2
+    case " $STAGES " in *" $stage "*) ;; *) die "unknown stage: $stage";; esac
+
+    # Read inputs into a positional list so `stamp_valid` / `stamp_write` see
+    # them as separate arguments (paths with spaces would still break, but no
+    # path in this tree has spaces).
+    set --
+    while IFS= read -r line; do set -- "$@" "$line"; done <<EOF
+$(stage_inputs "$stage")
+EOF
+
+    if stamp_valid "$stage" "$@"; then
+        log "[$profile] $stage up-to-date (inputs unchanged)"
+        return 0
+    fi
+
+    # Stamp went stale — drop intermediate state for this stage so the
+    # script can rebuild from clean source.
+    stage_clean "$stage"
+
+    log "[$profile] >>> stage: $stage"
+    mkdir -p "$DBOS_PROFILE_BUILD/logs"
+    log_file="$DBOS_PROFILE_BUILD/logs/$stage.log"
+    if "$DBOS_ROOT/scripts/stage-$stage.sh" >"$log_file" 2>&1; then
+        stamp_write "$stage" "$@"
+        log "[$profile] <<< stage: $stage done (log: $log_file)"
+    else
+        rc=$?
+        log "[$profile] !!! stage: $stage FAILED (exit $rc) — last 30 lines:"
+        tail -30 "$log_file" >&2
+        die "see full log: $log_file"
+    fi
+}
+
+[ $# -ge 1 ] || usage 1
+sub=$1; shift
+case "$sub" in
+    build)      cmd_build "$@" ;;
+    clean)      cmd_clean "$@" ;;
+    shell)      cmd_shell "$@" ;;
+    menuconfig) cmd_menuconfig "$@" ;;
+    bump)       cmd_bump "$@" ;;
+    doctor)     cmd_doctor ;;
+    test)       cmd_test "$@" ;;
+    list)       cmd_list ;;
+    -h|--help|help) usage 0 ;;
+    -V|--version|version) printf 'dbos %s (%s)\n' "$DBOS_VERSION" "$DBOS_RELEASE_DATE" ;;
+    *) die "unknown command: $sub" ;;
+esac

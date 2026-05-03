@@ -1,0 +1,5 @@
+NAME=less
+VERSION=692
+DESCRIPTION="Pager (terminal viewer for files and pipes)"
+BUILD_DEPS="ncurses"
+RUNTIME_DEPS="ncurses"

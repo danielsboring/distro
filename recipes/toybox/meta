@@ -1,0 +1,5 @@
+NAME=toybox
+VERSION=0.8.13
+DESCRIPTION="Single-binary userland; provides /bin/sh, init, getty, dhcp, and ~250 applets"
+BUILD_DEPS=""
+RUNTIME_DEPS=""
