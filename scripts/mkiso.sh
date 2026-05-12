@@ -49,12 +49,12 @@ UI menu.c32
 MENU TITLE DBOS $DBOS_VERSION ($DBOS_PROFILE)
 
 LABEL dbos
-    MENU LABEL Boot DBOS — live (in RAM)
+    MENU LABEL Boot DBOS - live (in RAM)
     KERNEL /boot/bzImage
     APPEND initrd=/boot/initramfs.cpio.gz dbos.boot=live quiet
 
 LABEL serial
-    MENU LABEL Boot DBOS — serial console
+    MENU LABEL Boot DBOS - serial console
     KERNEL /boot/bzImage
     APPEND initrd=/boot/initramfs.cpio.gz dbos.boot=live console=ttyS0,115200
 EOF
