@@ -47,7 +47,7 @@ EOF
 LOOP=$(sudo losetup --show -f -P "$IMG")
 trap 'sudo umount /mnt/dbos-$$ 2>/dev/null || true; sudo losetup -d "$LOOP" 2>/dev/null || true; rmdir /mnt/dbos-$$ 2>/dev/null || true' EXIT
 
-sudo mkfs.ext4 -q -L DBOSROOT -U "$IMG_UUID" -E hash_seed="$IMG_UUID" "${LOOP}p1"
+sudo mkfs.ext4 -q -L "$DBOS_ROOTFS_LABEL" -U "$IMG_UUID" -E hash_seed="$IMG_UUID" "${LOOP}p1"
 sudo mkdir -p "/mnt/dbos-$$"
 sudo mount "${LOOP}p1" "/mnt/dbos-$$"
 
@@ -66,12 +66,12 @@ TIMEOUT 30
 LABEL dbos
     LINUX /boot/bzImage
     INITRD /boot/initramfs.cpio.gz
-    APPEND root=LABEL=DBOSROOT dbos.boot=disk quiet
+    APPEND root=LABEL=$DBOS_ROOTFS_LABEL dbos.boot=disk quiet
 
 LABEL serial
     LINUX /boot/bzImage
     INITRD /boot/initramfs.cpio.gz
-    APPEND root=LABEL=DBOSROOT dbos.boot=disk console=ttyS0,115200
+    APPEND root=LABEL=$DBOS_ROOTFS_LABEL dbos.boot=disk console=ttyS0,115200
 EOF
 
 # Install extlinux into the partition.

@@ -7,7 +7,8 @@
 #           /etc/rc directly. No squashfs, no overlay, no switch_root. Simple
 #           and reliable on old hardware where loop/devtmpfs ordering
 #           sometimes bites you in early boot.
-#   disk  — rootfs lives on an ext4 partition (LABEL=DBOSROOT). A small
+#   disk  — rootfs lives on an ext4 partition (LABEL set by
+#           $DBOS_ROOTFS_LABEL in config/version). A small
 #           initramfs finds it and switch_root's into it.
 #
 # This script builds a single initramfs that handles both: it bundles the
@@ -37,6 +38,8 @@ chmod 1777 "$IR/tmp" 2>/dev/null || true
 # /init is what the kernel exec()s after unpacking the cpio. It mounts the
 # pseudo-filesystems, optionally hands off to a disk root, and otherwise
 # runs the regular /etc/rc via toybox oneit (which becomes PID 1).
+# @LABEL@ is substituted with $DBOS_ROOTFS_LABEL at build time after the
+# heredoc so we can keep the rest of the script's $vars literal.
 cat > "$IR/init" <<'EOF'
 #!/bin/sh
 PATH=/bin:/sbin
@@ -51,13 +54,13 @@ done
 
 case "$mode" in
 disk)
-    # Find ext4 partition labeled DBOSROOT and switch_root onto it.
+    # Find ext4 partition labeled @LABEL@ and switch_root onto it.
     for _ in 1 2 3 4 5 6 7 8; do
-        dev=$(findfs LABEL=DBOSROOT 2>/dev/null) && [ -n "$dev" ] && break
+        dev=$(findfs LABEL=@LABEL@ 2>/dev/null) && [ -n "$dev" ] && break
         sleep 1
     done
     if [ -z "${dev:-}" ]; then
-        echo "DBOS: no DBOSROOT partition found, dropping to shell"
+        echo "DBOS: no @LABEL@ partition found, dropping to shell"
         exec sh
     fi
     mount -t ext4 "$dev" /newroot
@@ -73,6 +76,7 @@ live|*)
     ;;
 esac
 EOF
+sed -i "s|@LABEL@|${DBOS_ROOTFS_LABEL}|g" "$IR/init"
 chmod 0755 "$IR/init"
 
 out="$DBOS_PROFILE_BUILD/initramfs.cpio.gz"

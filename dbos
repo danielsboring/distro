@@ -31,7 +31,7 @@ export DBOS_ROOT
 
 # shellcheck disable=SC1091
 . "$DBOS_ROOT/config/version"
-export DBOS_VERSION DBOS_RELEASE_DATE
+export DBOS_VERSION DBOS_RELEASE_DATE DBOS_ROOTFS_LABEL
 
 . "$DBOS_ROOT/scripts/lib.sh"
 
