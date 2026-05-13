@@ -4,7 +4,7 @@
 # DBOS_RELEASE_DATE is no longer pinned here — it is derived in
 # scripts/lib.sh from SOURCE_DATE_EPOCH (git commit time of HEAD) so it
 # can't go stale between releases.
-DBOS_VERSION=0.1.0-alpha
+DBOS_VERSION=0.1.1-alpha
 
 # Partition label used by the disk-image build (mkimg.sh) and looked up
 # by the initramfs init script when booted with dbos.boot=disk. Keep
