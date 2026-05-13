@@ -320,8 +320,13 @@ menuconfig_toybox() {
 stage_inputs() {
     case "$1" in
         toolchain)
-            printf '%s\n' "$DBOS_ROOT/config/toolchain.versions"
-            profile_files profile.sh
+            # Hash a derived key file (TARGET + MARCH only) instead of the
+            # whole profile.sh — APPS= edits don't affect the toolchain and
+            # shouldn't trigger a ~25 min rebuild. .toolchain-key is written
+            # by load_profile.
+            printf '%s\n' \
+                "$DBOS_ROOT/config/toolchain.versions" \
+                "$DBOS_PROFILE_BUILD/.toolchain-key"
             ;;
         kernel)
             printf '%s\n' \
@@ -345,10 +350,13 @@ stage_inputs() {
                 "$DBOS_ROOT/scripts/mkinitramfs.sh" \
                 "$DBOS_ROOT/scripts/mkiso.sh" \
                 "$DBOS_ROOT/scripts/mkimg.sh"
+            profile_files profile.sh
             ;;
     esac
-    # The stage's own script — if it changes, rerun.
-    printf '%s\n' "$DBOS_ROOT/scripts/stage-$1.sh"
+    # Every stage sources lib.sh and runs its own stage-<name>.sh.
+    printf '%s\n' \
+        "$DBOS_ROOT/scripts/lib.sh" \
+        "$DBOS_ROOT/scripts/stage-$1.sh"
     # Predecessor stamp — propagates invalidation forward.
     prev=
     for s in $STAGES; do

@@ -84,6 +84,14 @@ load_profile() {
     export DBOS_PROFILE DBOS_PROFILE_DIR DBOS_PROFILE_BUILD \
            TARGET MARCH ARCH HOSTNAME APPS
     mkdir -p "$DBOS_PROFILE_BUILD" "$DBOS_CACHE"
+
+    # Derived key file containing only the profile values the toolchain stage
+    # actually depends on. stage_inputs("toolchain") hashes this instead of the
+    # full profile.sh so APPS= edits don't trigger a ~25 min toolchain rebuild.
+    # Written atomically — concurrent profile loads are not supported anyway.
+    key="$DBOS_PROFILE_BUILD/.toolchain-key"
+    printf 'TARGET=%s\nMARCH=%s\n' "$TARGET" "$MARCH" > "$key.tmp"
+    mv "$key.tmp" "$key"
 }
 
 # profile_parent
