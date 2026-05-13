@@ -4,7 +4,7 @@
 # Bump deliberately — the toolchain is the foundation.
 
 MUSL_CROSS_MAKE_REV=e5147dde912478dd32ad42a25003e82d4f5733aa
-GCC_VER=13.3.0
+GCC_VER=15.1.0
 BINUTILS_VER=2.44
 MUSL_VER=1.2.5
 GMP_VER=6.3.0

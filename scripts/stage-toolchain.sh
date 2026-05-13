@@ -36,12 +36,16 @@ MPC_VER      = $MPC_VER
 MPFR_VER     = $MPFR_VER
 LINUX_VER    = $LINUX_VER
 
-COMMON_CONFIG += CFLAGS="-O2 -g0" CXXFLAGS="-O2 -g0" LDFLAGS="-s"
+COMMON_CONFIG += CFLAGS="-O2 -g0" CXXFLAGS="-O2 -g0 -fno-char8_t" LDFLAGS="-s"
 GCC_CONFIG    += --enable-languages=c,c++ --disable-libquadmath --disable-decimal-float --disable-multilib
 GCC_CONFIG    += --with-arch=$MARCH
 EOF
 
 log "building toolchain (this is the slow one — go make tea)"
+# -fno-char8_t is set in config.mak's CXXFLAGS above so it propagates
+# into gcc's configure (which would otherwise cache CXXFLAGS and ignore
+# env). Required for host gcc ≥15: u8 string literals in libcody/cody.hh
+# are char8_t[] under C++23 but the source assumes char[].
 make -C "$MCM_SRC" -j"$JOBS"
 make -C "$MCM_SRC" install
 
