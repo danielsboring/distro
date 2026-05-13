@@ -9,9 +9,12 @@ extract "$src" "$RECIPE_WORK/src"
 
 cd "$RECIPE_WORK/src" || die "cd $RECIPE_WORK/src failed"
 if [ ! -f .configured ]; then
-    # --disable-harden: musl-cross-make doesn't ship libssp_nonshared.a, so
-    # -fstack-protector-strong + PIE leaves __stack_chk_fail_local undefined
-    # at link. Drop hardening rather than chase a missing libssp.
+    # --disable-harden: musl-cross-make doesn't ship libssp_nonshared.a,
+    # and gcc's spec for -fstack-protector-strong + -fPIE emits calls to
+    # __stack_chk_fail_local without auto-adding -lssp_nonshared on a
+    # musl-targeting toolchain. A local stub archive isn't picked up by
+    # the link line either (LIBS comes from configure, ignores our env).
+    # Drop hardening rather than chase the missing libssp wiring.
     ./configure \
         --host="$TARGET" \
         --prefix=/usr \
