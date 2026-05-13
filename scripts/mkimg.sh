@@ -12,8 +12,22 @@ ROOT="$DBOS_PROFILE_BUILD/rootfs"
 KBUILD="$DBOS_PROFILE_BUILD/kernel/build"
 INITRAMFS="$DBOS_PROFILE_BUILD/initramfs.cpio.gz"
 OUT="$DBOS_PROFILE_BUILD/out"
-DATE=$(date +%Y%m%d)
-IMG="$OUT/dbos-$DBOS_PROFILE-$DATE.img"
+: "${DBOS_VERSION:?config/version not loaded}"
+IMG="$OUT/dbos-$DBOS_PROFILE-$DBOS_VERSION.img"
+
+# Derive a deterministic ext4 UUID from SOURCE_DATE_EPOCH + version + profile.
+# Without this, mkfs.ext4 picks a random UUID and identical inputs produce
+# byte-different images. mkfs.ext4 (e2fsprogs ≥1.45) also honors
+# SOURCE_DATE_EPOCH for superblock + inode timestamps, which we inherit
+# from lib.sh.
+UUID_HEX=$(printf 'DBOS:%s:%s:%s' "$DBOS_VERSION" "$DBOS_PROFILE" "$SOURCE_DATE_EPOCH" \
+    | sha256sum | cut -c1-32)
+IMG_UUID=$(printf '%s-%s-%s-%s-%s' \
+    "$(printf '%s' "$UUID_HEX" | cut -c1-8)" \
+    "$(printf '%s' "$UUID_HEX" | cut -c9-12)" \
+    "$(printf '%s' "$UUID_HEX" | cut -c13-16)" \
+    "$(printf '%s' "$UUID_HEX" | cut -c17-20)" \
+    "$(printf '%s' "$UUID_HEX" | cut -c21-32)")
 
 # Sized to fit comfortably; raise if a profile grows. truncate creates a sparse
 # file so the on-disk cost is just the data we put in.
@@ -33,7 +47,7 @@ EOF
 LOOP=$(sudo losetup --show -f -P "$IMG")
 trap 'sudo umount /mnt/dbos-$$ 2>/dev/null || true; sudo losetup -d "$LOOP" 2>/dev/null || true; rmdir /mnt/dbos-$$ 2>/dev/null || true' EXIT
 
-sudo mkfs.ext4 -q -L DBOSROOT "${LOOP}p1"
+sudo mkfs.ext4 -q -L DBOSROOT -U "$IMG_UUID" -E hash_seed="$IMG_UUID" "${LOOP}p1"
 sudo mkdir -p "/mnt/dbos-$$"
 sudo mount "${LOOP}p1" "/mnt/dbos-$$"
 

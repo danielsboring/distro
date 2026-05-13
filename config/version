@@ -1,4 +1,7 @@
 # DBOS release identity. Source-able by any POSIX shell.
 # Bumped by hand at release time.
+#
+# DBOS_RELEASE_DATE is no longer pinned here — it is derived in
+# scripts/lib.sh from SOURCE_DATE_EPOCH (git commit time of HEAD) so it
+# can't go stale between releases.
 DBOS_VERSION=0.1.0-alpha
-DBOS_RELEASE_DATE=2026-05-03

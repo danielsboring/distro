@@ -60,9 +60,15 @@ LABEL serial
 EOF
 
 # 4. Build the ISO with xorriso (hybrid: bootable from CD and USB).
+# Reproducibility: stamp every staged file at SOURCE_DATE_EPOCH and pass
+# --modification-date to xorriso so the ISO volume header itself is also
+# pinned. Format is YYYYMMDDhhmmsscc (cc = centiseconds, fixed at 00).
+find "$ISODIR" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
+MODDATE=$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y%m%d%H%M%S)00
 xorriso -as mkisofs \
     -o "$ISO" \
     -V "DBOS_${DBOS_VERSION}" \
+    --modification-date="$MODDATE" \
     -b isolinux/isolinux.bin \
     -c isolinux/boot.cat \
     -no-emul-boot -boot-load-size 4 -boot-info-table \

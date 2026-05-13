@@ -10,6 +10,29 @@ DBOS_CACHE="$DBOS_ROOT/build/cache"
 log() { printf '[dbos] %s\n' "$*" >&2; }
 die() { printf '[dbos] error: %s\n' "$*" >&2; exit 1; }
 
+# SOURCE_DATE_EPOCH drives reproducible builds: kernel, binutils, gcc,
+# e2fsprogs (≥1.45) and many recipes honor it directly. Derived once here
+# and exported so every stage script + every recipe build inherits it.
+#
+# Preference order:
+#   1. Already set in the environment (CI may pin it explicitly).
+#   2. The git commit timestamp of HEAD (stable across rebuilds of a SHA).
+#   3. mtime of config/version (last-resort fallback for tarball checkouts).
+if [ -z "${SOURCE_DATE_EPOCH:-}" ]; then
+    SOURCE_DATE_EPOCH=$(git -C "$DBOS_ROOT" log -1 --format=%ct 2>/dev/null \
+        || stat -c %Y "$DBOS_ROOT/config/version" 2>/dev/null \
+        || echo 0)
+fi
+export SOURCE_DATE_EPOCH
+
+# Release date is the calendar form of SOURCE_DATE_EPOCH. Replaces the
+# hand-edited DBOS_RELEASE_DATE that used to live in config/version (which
+# rotted between releases). UTC so two contributors in different timezones
+# building the same SHA produce the same string.
+DBOS_RELEASE_DATE=$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y-%m-%d 2>/dev/null \
+    || echo unknown)
+export DBOS_RELEASE_DATE
+
 # Hash a list of files and directories into a single sha256. For directories,
 # every file path AND its content contributes — so adding/renaming/removing a
 # file in an overlay tree invalidates the stamp. Missing inputs are silently
@@ -92,6 +115,14 @@ load_profile() {
     key="$DBOS_PROFILE_BUILD/.toolchain-key"
     printf 'TARGET=%s\nMARCH=%s\n' "$TARGET" "$MARCH" > "$key.tmp"
     mv "$key.tmp" "$key"
+
+    # Derived key tracking the reproducibility epoch. Every stage hashes this
+    # so a new commit (SOURCE_DATE_EPOCH bumps) invalidates output that bakes
+    # in the value — /etc/dbos-release, kernel build timestamps, ext4 UUID,
+    # ISO modification date, initramfs mtimes.
+    rkey="$DBOS_PROFILE_BUILD/.repro-key"
+    printf 'SOURCE_DATE_EPOCH=%s\n' "$SOURCE_DATE_EPOCH" > "$rkey.tmp"
+    mv "$rkey.tmp" "$rkey"
 }
 
 # profile_parent

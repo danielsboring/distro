@@ -73,5 +73,16 @@ EOF
 chmod 0755 "$IR/init"
 
 out="$DBOS_PROFILE_BUILD/initramfs.cpio.gz"
-( cd "$IR" && find . -print0 | cpio --null -o -H newc 2>/dev/null | gzip -9 ) > "$out"
+# Reproducible cpio:
+#   - touch every entry to SOURCE_DATE_EPOCH (-h to operate on symlinks
+#     themselves, not their targets)
+#   - LC_ALL=C sort the find output so entry order is locale-stable
+#   - cpio --reproducible zeros uid/gid/dev/ino
+#   - gzip -n omits the original filename + mtime header
+( cd "$IR" \
+    && find . -print0 | LC_ALL=C sort -z \
+        | xargs -0 touch -h -d "@$SOURCE_DATE_EPOCH" \
+    && find . -print0 | LC_ALL=C sort -z \
+        | cpio --null -o -H newc --reproducible 2>/dev/null \
+        | gzip -n -9 ) > "$out"
 log "initramfs: $out ($(du -sh "$out" | cut -f1))"

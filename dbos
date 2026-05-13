@@ -353,9 +353,13 @@ stage_inputs() {
             profile_files profile.sh
             ;;
     esac
-    # Every stage sources lib.sh and runs its own stage-<name>.sh.
+    # Every stage sources lib.sh and runs its own stage-<name>.sh. The
+    # repro-key carries SOURCE_DATE_EPOCH so a new commit invalidates output
+    # that bakes the epoch in (kernel/userland timestamps, /etc/dbos-release,
+    # initramfs mtimes, ISO modification date, ext4 UUID).
     printf '%s\n' \
         "$DBOS_ROOT/scripts/lib.sh" \
+        "$DBOS_PROFILE_BUILD/.repro-key" \
         "$DBOS_ROOT/scripts/stage-$1.sh"
     # Predecessor stamp — propagates invalidation forward.
     prev=
