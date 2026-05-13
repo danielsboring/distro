@@ -10,7 +10,7 @@ URL="https://github.com/htop-dev/htop/releases/download/${HTOP_VER}/htop-${HTOP_
 src=$(fetch "$URL" "$HTOP_SHA256")
 extract "$src" "$RECIPE_WORK/src"
 
-cd "$RECIPE_WORK/src"
+cd "$RECIPE_WORK/src" || die "cd $RECIPE_WORK/src failed"
 if [ ! -f .configured ]; then
     CPPFLAGS="-I$SYSROOT/usr/include -I$SYSROOT/usr/include/ncursesw" \
     LDFLAGS="-L$SYSROOT/usr/lib $LDFLAGS" \

@@ -28,7 +28,10 @@ mkdir -p "$IR"
 cp -a "$ROOT/." "$IR/"
 
 # Make sure the runtime mountpoints exist (in case rootfs missed any).
-mkdir -p "$IR"/{proc,sys,dev,run,tmp,mnt,newroot}
+# POSIX sh: no brace expansion — loop instead.
+for d in proc sys dev run tmp mnt newroot; do
+    mkdir -p "$IR/$d"
+done
 chmod 1777 "$IR/tmp" 2>/dev/null || true
 
 # /init is what the kernel exec()s after unpacking the cpio. It mounts the

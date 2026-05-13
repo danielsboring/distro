@@ -7,7 +7,7 @@ URL="https://zlib.net/zlib-${ZLIB_VER}.tar.xz"
 src=$(fetch "$URL" "$ZLIB_SHA256")
 extract "$src" "$RECIPE_WORK/src"
 
-cd "$RECIPE_WORK/src"
+cd "$RECIPE_WORK/src" || die "cd $RECIPE_WORK/src failed"
 
 # zlib's ./configure isn't autotools — it picks CC from the env (already
 # set by toolchain_env) and writes a Makefile. No --host needed.

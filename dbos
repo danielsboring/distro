@@ -25,6 +25,7 @@
 
 set -eu
 
+# shellcheck disable=SC1007  # CDPATH= is environment-scoping for `cd`, not an empty assignment
 DBOS_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 export DBOS_ROOT
 
@@ -98,14 +99,18 @@ cmd_doctor() {
     # for toolchain/kernel/userland stages; "image" for ISO/disk packing;
     # "test" for the boot harness. Missing items in build are fatal; missing
     # items in image/test produce warnings (you can still produce a sysroot).
-    fail=0; warn=0
-    miss_build= miss_image= miss_test=
+    fail=0
+    warn=0
+    miss_build=
+    miss_image=
+    miss_test=
     for tool in gcc make flex bison bc cpio xz gzip git curl sha256sum patch tar awk sed; do
         command -v "$tool" >/dev/null 2>&1 || miss_build="$miss_build $tool"
     done
     for tool in xorriso mksquashfs sfdisk mkfs.ext4 extlinux; do
         command -v "$tool" >/dev/null 2>&1 || miss_image="$miss_image $tool"
     done
+    # shellcheck disable=SC2043  # single-item list today, kept as a loop for symmetry with the other tool groups
     for tool in qemu-system-i386; do
         command -v "$tool" >/dev/null 2>&1 || miss_test="$miss_test $tool"
     done
@@ -128,8 +133,8 @@ cmd_doctor() {
         printf '  [test]   MISSING (./dbos test unavailable):%s\n' "$miss_test"
         warn=1
     fi
-    # shellcheck is a soft dep — CI runs it on every push; locally it's
-    # nice-to-have so contributors can lint before pushing.
+    # Shellcheck is a soft dependency — CI runs it on every push; locally
+    # it's nice-to-have so contributors can lint before pushing.
     if command -v shellcheck >/dev/null 2>&1; then
         printf '  [lint]   ok (shellcheck found)\n'
     else

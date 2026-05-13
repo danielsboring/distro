@@ -204,11 +204,20 @@ apply_patches() {
 load_recipe_meta() {
     file="$DBOS_ROOT/recipes/$1/meta"
     [ -f "$file" ] || die "recipe '$1' has no meta file ($file)"
-    NAME= VERSION= DESCRIPTION= BUILD_DEPS= RUNTIME_DEPS=
+    NAME=
+    VERSION=
+    DESCRIPTION=
+    BUILD_DEPS=
+    RUNTIME_DEPS=
     # shellcheck disable=SC1090
     . "$file"
+    # META_* are read by callers that source lib.sh (stage-userland.sh,
+    # stage-rootfs.sh); shellcheck can't see those uses across files.
+    # shellcheck disable=SC2034
     META_NAME=${NAME:-$1}
+    # shellcheck disable=SC2034
     META_VERSION=${VERSION:-?}
+    # shellcheck disable=SC2034
     META_DESCRIPTION=${DESCRIPTION:-}
     META_BUILD_DEPS=${BUILD_DEPS:-}
     META_RUNTIME_DEPS=${RUNTIME_DEPS:-}

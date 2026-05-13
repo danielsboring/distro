@@ -7,7 +7,7 @@ URL="https://invisible-mirror.net/archives/ncurses/ncurses-${NCURSES_VER}.tar.gz
 src=$(fetch "$URL" "$NCURSES_SHA256")
 extract "$src" "$RECIPE_WORK/src"
 
-cd "$RECIPE_WORK/src"
+cd "$RECIPE_WORK/src" || die "cd $RECIPE_WORK/src failed"
 if [ ! -f .configured ]; then
     ./configure \
         --host="$TARGET" \

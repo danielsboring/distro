@@ -8,7 +8,7 @@ URL="https://github.com/Mbed-TLS/mbedtls/releases/download/v${MBEDTLS_VER}/mbedt
 src=$(fetch "$URL" "$MBEDTLS_SHA256")
 extract "$src" "$RECIPE_WORK/src"
 
-cd "$RECIPE_WORK/src"
+cd "$RECIPE_WORK/src" || die "cd $RECIPE_WORK/src failed"
 
 # Build the library only — `make install` would also build the test/CLI
 # `programs/`, which we don't ship and which add a few minutes to the

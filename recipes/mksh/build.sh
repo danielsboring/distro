@@ -15,7 +15,7 @@ URL="https://github.com/MirBSD/mksh/archive/refs/tags/mksh-${MKSH_VER}.tar.gz"
 src=$(fetch "$URL" "$MKSH_SHA256")
 extract "$src" "$RECIPE_WORK/src"
 
-cd "$RECIPE_WORK/src"
+cd "$RECIPE_WORK/src" || die "cd $RECIPE_WORK/src failed"
 
 # mksh has no autoconf — it ships Build.sh, a single shell script that does
 # compile-and-run feature detection. For cross builds the test binaries

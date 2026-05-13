@@ -7,7 +7,7 @@ URL="https://www.landley.net/toybox/downloads/toybox-${TOYBOX_VER}.tar.gz"
 src=$(fetch "$URL" "$TOYBOX_SHA256")
 extract "$src" "$RECIPE_WORK/src"
 
-cd "$RECIPE_WORK/src"
+cd "$RECIPE_WORK/src" || die "cd $RECIPE_WORK/src failed"
 
 # Toybox's Makefile builds tool names as $(CROSS_COMPILE)$(CC) /-strip /-ld.
 # Our shared toolchain_env sets CC/STRIP/etc. to the already-prefixed binaries,

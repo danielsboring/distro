@@ -14,7 +14,7 @@ URL="https://mandoc.bsd.lv/snapshots/mandoc-${MANDOC_VER}.tar.gz"
 src=$(fetch "$URL" "$MANDOC_SHA256")
 extract "$src" "$RECIPE_WORK/src"
 
-cd "$RECIPE_WORK/src"
+cd "$RECIPE_WORK/src" || die "cd $RECIPE_WORK/src failed"
 
 if [ ! -f .configured ]; then
     # mandoc's configure builds COMP="$CC $CFLAGS" (no LDFLAGS!) for its

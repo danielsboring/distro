@@ -9,7 +9,7 @@ URL="https://curl.se/download/curl-${CURL_VER}.tar.xz"
 src=$(fetch "$URL" "$CURL_SHA256")
 extract "$src" "$RECIPE_WORK/src"
 
-cd "$RECIPE_WORK/src"
+cd "$RECIPE_WORK/src" || die "cd $RECIPE_WORK/src failed"
 if [ ! -f .configured ]; then
     CPPFLAGS="-I$SYSROOT/usr/include" \
     LDFLAGS="-L$SYSROOT/usr/lib $LDFLAGS" \

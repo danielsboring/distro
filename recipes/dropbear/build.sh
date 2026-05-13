@@ -7,7 +7,7 @@ URL="https://matt.ucc.asn.au/dropbear/releases/dropbear-${DROPBEAR_VER}.tar.bz2"
 src=$(fetch "$URL" "$DROPBEAR_SHA256")
 extract "$src" "$RECIPE_WORK/src"
 
-cd "$RECIPE_WORK/src"
+cd "$RECIPE_WORK/src" || die "cd $RECIPE_WORK/src failed"
 if [ ! -f .configured ]; then
     # --disable-harden: musl-cross-make doesn't ship libssp_nonshared.a, so
     # -fstack-protector-strong + PIE leaves __stack_chk_fail_local undefined

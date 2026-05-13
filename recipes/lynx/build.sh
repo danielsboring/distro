@@ -7,7 +7,7 @@ URL="https://invisible-mirror.net/archives/lynx/tarballs/lynx${LYNX_VER}.tar.bz2
 src=$(fetch "$URL" "$LYNX_SHA256")
 extract "$src" "$RECIPE_WORK/src"
 
-cd "$RECIPE_WORK/src"
+cd "$RECIPE_WORK/src" || die "cd $RECIPE_WORK/src failed"
 apply_patches
 if [ ! -f .configured ]; then
     CPPFLAGS="-I$SYSROOT/usr/include -I$SYSROOT/usr/include/ncursesw -DNCURSES_OPAQUE=0 -DNCURSES_INTERNALS -DHAVE_REMOVE=1 -DHAVE_PUTENV=1" \
