@@ -166,6 +166,13 @@ ifconfig lo 127.0.0.1 up 2>/dev/null
 [ -f /etc/network ] && . /etc/network
 [ -n "${NETWORK:-}" ] || NETWORK=auto
 
+# Apply persistent hardening / tuning from /etc/sysctl.d/*.conf. Toybox
+# sysctl honors -p; we suppress its output so failed entries (e.g. a
+# sysctl that needs a module not yet loaded) don't clutter the boot log.
+for f in /etc/sysctl.d/*.conf; do
+    [ -r "$f" ] && sysctl -p "$f" >/dev/null 2>&1
+done
+
 # Allow toybox ping (SOCK_DGRAM) to work for everyone, including root.
 echo 0 65535 > /proc/sys/net/ipv4/ping_group_range 2>/dev/null
 
