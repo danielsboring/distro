@@ -106,8 +106,8 @@ Linux systems.
 - **Nothing boots:** make sure the BIOS is actually trying the USB
   stick first. Some old machines need a magic key (F12 / F8 / Esc) at
   startup to pick the boot device.
-- **Wrong CPU:** there are profiles for slightly different vintages
-  (`ancient`, `pentium-m`, `core-duo`). Pick the closest match.
+- **Wrong CPU:** the `pentium-m` profile targets i686 with `-march=pentium-m`.
+  If your machine is older or newer, copy the profile and adjust `MARCH`.
 - **No network:** confirm the cable / Wi-Fi (Wi-Fi is generally **not**
   supported in this alpha — wired only). Check `ifconfig` for an
   address. If DHCP is silent, edit `/etc/network` and set a static
