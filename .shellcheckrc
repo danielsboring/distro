@@ -1,0 +1,6 @@
+# Top-level shellcheck config for the DBOS source tree.
+#
+# SC1090/SC1091: "Can't follow non-constant source." Build scripts source
+# files whose paths are computed (profiles, recipes, lib.sh) — these
+# warnings would fire on every source line in lib.sh and dbos.
+disable=SC1090,SC1091

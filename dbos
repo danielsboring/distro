@@ -128,6 +128,14 @@ cmd_doctor() {
         printf '  [test]   MISSING (./dbos test unavailable):%s\n' "$miss_test"
         warn=1
     fi
+    # shellcheck is a soft dep — CI runs it on every push; locally it's
+    # nice-to-have so contributors can lint before pushing.
+    if command -v shellcheck >/dev/null 2>&1; then
+        printf '  [lint]   ok (shellcheck found)\n'
+    else
+        printf '  [lint]   shellcheck not found (optional; CI lints anyway)\n'
+        warn=1
+    fi
 
     [ "$fail" = 0 ] || die "fix the above before running ./dbos build"
     [ "$warn" = 0 ] || log "warnings present; some commands will fail until installed"

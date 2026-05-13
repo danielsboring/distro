@@ -1,0 +1,154 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# DBOS CI: lint the shell, prove the host has the tools the doctor expects,
+# build pentium-m end-to-end, and (on main / manual dispatch) prove the
+# build is bit-reproducible.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Cancel superseded runs on a branch so PR pushes don't pile up.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: shellcheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install shellcheck
+        run: sudo apt-get update && sudo apt-get install -y shellcheck
+      - name: Lint shell sources
+        run: |
+          # The whole tree is POSIX sh. Recipes are sourced (not executed)
+          # but still want the same checks. -S warning lets style nits slide
+          # while still catching real bugs.
+          shellcheck -s sh -S warning \
+            dbos \
+            scripts/*.sh \
+            recipes/*/build.sh
+
+  doctor:
+    name: dbos doctor
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install host build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential flex bison bc cpio xz-utils gzip git curl \
+            patch tar gawk sed coreutils \
+            xorriso squashfs-tools fdisk e2fsprogs extlinux syslinux \
+            isolinux syslinux-common \
+            qemu-system-x86
+      - run: ./dbos doctor
+
+  boot-smoke:
+    name: build + boot (pentium-m)
+    runs-on: ubuntu-latest
+    needs: [lint, doctor]
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # SOURCE_DATE_EPOCH is derived from git HEAD timestamp; need real
+          # commit data, not the shallow default.
+          fetch-depth: 0
+      - name: Install host build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential flex bison bc cpio xz-utils gzip git curl \
+            patch tar gawk sed coreutils \
+            xorriso squashfs-tools fdisk e2fsprogs extlinux syslinux \
+            isolinux syslinux-common \
+            qemu-system-x86
+      - name: Cache source tarballs
+        uses: actions/cache@v4
+        with:
+          path: build/cache
+          # Re-fetch only when a pinned version or recipe url changes.
+          key: dbos-tarballs-${{ hashFiles('config/**', 'recipes/**/build.sh', 'recipes/**/meta') }}
+          restore-keys: |
+            dbos-tarballs-
+      - name: Build
+        run: ./dbos build pentium-m
+      - name: Boot test
+        run: ./dbos test pentium-m
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pentium-m-out
+          path: |
+            build/pentium-m/out/
+            build/pentium-m/logs/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  repro:
+    name: reproducibility (pentium-m × 2)
+    # Heavy: a full second build. Only on main pushes and manual dispatch
+    # to keep PR turnaround sane. Catches regressions in SOURCE_DATE_EPOCH
+    # threading, ext4 UUID derivation, cpio/xorriso flag drift.
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    needs: [lint, doctor]
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install host build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential flex bison bc cpio xz-utils gzip git curl \
+            patch tar gawk sed coreutils \
+            xorriso squashfs-tools fdisk e2fsprogs extlinux syslinux \
+            isolinux syslinux-common \
+            qemu-system-x86
+      - name: Cache source tarballs
+        uses: actions/cache@v4
+        with:
+          path: build/cache
+          key: dbos-tarballs-${{ hashFiles('config/**', 'recipes/**/build.sh', 'recipes/**/meta') }}
+          restore-keys: |
+            dbos-tarballs-
+      - name: First build
+        run: |
+          ./dbos build pentium-m
+          mkdir -p /tmp/repro-A
+          cp build/pentium-m/out/*.iso /tmp/repro-A/
+          # Save image too if it was produced (sudo available on GH runners).
+          cp build/pentium-m/out/*.img /tmp/repro-A/ 2>/dev/null || true
+      - name: Clean per-profile state (keep tarball cache)
+        run: ./dbos clean pentium-m
+      - name: Second build
+        run: |
+          ./dbos build pentium-m
+          mkdir -p /tmp/repro-B
+          cp build/pentium-m/out/*.iso /tmp/repro-B/
+          cp build/pentium-m/out/*.img /tmp/repro-B/ 2>/dev/null || true
+      - name: Compare artifacts
+        run: |
+          set -e
+          fail=0
+          for f in /tmp/repro-A/*; do
+            name=$(basename "$f")
+            a=$(sha256sum "$f" | awk '{print $1}')
+            b=$(sha256sum "/tmp/repro-B/$name" | awk '{print $1}')
+            if [ "$a" = "$b" ]; then
+              printf 'OK   %s  %s\n' "$a" "$name"
+            else
+              printf 'DIFF %s != %s  %s\n' "$a" "$b" "$name"
+              fail=1
+            fi
+          done
+          exit $fail
