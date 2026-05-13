@@ -17,6 +17,8 @@ if [ ! -f .configured ]; then
     ac_cv_func_setenv=yes \
     ac_cv_func_unsetenv=yes \
     cf_cv_baddef_remove=no \
+    ac_cv_func_getcwd=yes \
+    ac_cv_func_getwd=no \
     ./configure \
         --host="$TARGET" \
         --prefix=/usr \
