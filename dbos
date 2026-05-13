@@ -15,6 +15,7 @@
 #   ./dbos doctor                             # check host has required tools
 #   ./dbos test <profile>                     # headless boot smoke test under QEMU
 #   ./dbos list                               # show profiles and stages
+#   ./dbos new-recipe <name>                  # scaffold a recipe under recipes/<name>/
 #
 # Stages run in order: toolchain kernel userland rootfs image
 # Each is idempotent. Stamps in build/<profile>/.stamps/ store the sha256 of
@@ -181,6 +182,57 @@ cmd_doctor() {
 
     [ "$fail" = 0 ] || die "fix the above before running ./dbos build"
     [ "$warn" = 0 ] || log "warnings present; some commands will fail until installed"
+}
+
+# Scaffold a new recipe under recipes/<name>/. Refuses to overwrite.
+# Templates are modeled on recipes/zlib/ — the simplest "real" recipe
+# (fetch + extract + configure + make + DESTDIR install).
+cmd_new_recipe() {
+    [ $# -ge 1 ] || die "new-recipe: usage: ./dbos new-recipe <name>"
+    name=$1
+    case "$name" in
+        ''|*[!a-z0-9-]*)
+            die "new-recipe: name must be lowercase alphanumeric + dashes" ;;
+    esac
+    dir="$DBOS_ROOT/recipes/$name"
+    [ -e "$dir" ] && die "new-recipe: recipes/$name already exists"
+
+    # Uppercase prefix for *_VER / *_SHA256 vars. tr is POSIX.
+    upper=$(printf '%s' "$name" | tr 'a-z-' 'A-Z_')
+
+    mkdir -p "$dir"
+    cat > "$dir/build.sh" <<EOF
+# shellcheck shell=sh
+# $name — TODO: one-line description.
+${upper}_VER=
+${upper}_SHA256=
+URL="https://example.invalid/$name-\${${upper}_VER}.tar.gz"
+
+src=\$(fetch "\$URL" "\$${upper}_SHA256")
+extract "\$src" "\$RECIPE_WORK/src"
+
+cd "\$RECIPE_WORK/src" || die "cd \$RECIPE_WORK/src failed"
+apply_patches
+
+toolchain_env
+./configure --host="\$TARGET" --prefix=/usr
+make -j"\$JOBS"
+make DESTDIR="\$SYSROOT" install
+EOF
+
+    cat > "$dir/meta" <<EOF
+NAME=$name
+VERSION=
+DESCRIPTION=
+BUILD_DEPS=
+RUNTIME_DEPS=
+EOF
+
+    log "created recipes/$name/{build.sh,meta}"
+    log "next steps:"
+    log "  1. fill in ${upper}_VER, _SHA256, URL, and meta fields"
+    log "  2. add $name to a profile's APPS (or to _common) to wire it in"
+    log "  3. see CLAUDE.md §Recipes for the helpers available in build.sh"
 }
 
 cmd_bump() {
@@ -487,6 +539,7 @@ case "$sub" in
     doctor)     cmd_doctor ;;
     test)       cmd_test "$@" ;;
     list)       cmd_list ;;
+    new-recipe) cmd_new_recipe "$@" ;;
     -h|--help|help) usage 0 ;;
     -V|--version|version) printf 'dbos %s (%s)\n' "$DBOS_VERSION" "$DBOS_RELEASE_DATE" ;;
     *) die "unknown command: $sub" ;;
