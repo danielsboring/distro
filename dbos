@@ -142,6 +142,43 @@ cmd_doctor() {
         warn=1
     fi
 
+    # MCM hash cross-check: catches the "I bumped a component version but
+    # the pinned musl-cross-make rev doesn't ship hashes for it" trap that
+    # CLAUDE.md flags — otherwise the build fails 25 min in with an opaque
+    # "no rule to make target …". Only runs once a profile has been built
+    # at least to the toolchain stage (when hashes/ exists).
+    hashes_dir=
+    for p in "$DBOS_ROOT"/build/*/musl-cross-make/hashes; do
+        [ -d "$p" ] || continue
+        hashes_dir=$p
+        break
+    done
+    if [ -n "$hashes_dir" ]; then
+        # shellcheck source=/dev/null
+        . "$DBOS_ROOT/config/toolchain.versions"
+        miss_mcm=
+        for pair in "gcc:$GCC_VER" "binutils:$BINUTILS_VER" "musl:$MUSL_VER" \
+                    "gmp:$GMP_VER" "mpc:$MPC_VER" "mpfr:$MPFR_VER" \
+                    "linux:$LINUX_VER"; do
+            name=${pair%%:*}
+            ver=${pair#*:}
+            # Hash files are named <name>-<ver>.tar.<ext>.sha1
+            found=0
+            for h in "$hashes_dir/$name-$ver".tar.*.sha1; do
+                [ -f "$h" ] && { found=1; break; }
+            done
+            [ "$found" = 1 ] || miss_mcm="$miss_mcm $name-$ver"
+        done
+        if [ -z "$miss_mcm" ]; then
+            printf '  [mcm]    ok (hashes present for all pinned versions)\n'
+        else
+            printf '  [mcm]    pinned versions NOT in MCM hashes/:%s\n' "$miss_mcm"
+            printf '           (toolchain stage will fail with "no rule to make target ..." —\n'
+            printf '            bump MUSL_CROSS_MAKE_REV or adjust config/toolchain.versions)\n'
+            warn=1
+        fi
+    fi
+
     [ "$fail" = 0 ] || die "fix the above before running ./dbos build"
     [ "$warn" = 0 ] || log "warnings present; some commands will fail until installed"
 }
